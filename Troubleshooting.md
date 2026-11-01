@@ -1,20 +1,28 @@
 # Troubleshooting
 
-Use the current [Omarchy guide](https://github.com/alexandru-savinov/agterm-omarchy/blob/omarchy/packaging/linux/omarchy.md) for installation and test commands.
+Use the current [Omarchy guide](https://github.com/alexandru-savinov/agterm-omarchy/blob/main/packaging/linux/omarchy.md) for installation and test commands.
 These notes describe observed results from the ARM64 UTM guest; they do not replace the guide or promise identical behavior on every desktop.
 
 ## No EGL configuration available
 
 The UTM guest could not create the GTK terminal GL surface with its inherited hardware-rendering setting.
-Both debug and relocated release acceptance passed using Mesa software rendering for the launched process:
+The accepted ARM64 candidate passed using Mesa software rendering for the launched process:
 
 ```sh
-LIBGL_ALWAYS_SOFTWARE=1 ~/.local/bin/agterm-linux
+LIBGL_ALWAYS_SOFTWARE=1 "$HOME/.local/bin/agterm-linux"
 ```
 
-This is a per-process workaround, not a required global desktop setting.
-See [debug evidence](https://github.com/alexandru-savinov/agterm-omarchy/issues/5#issuecomment-6507246697) and [relocated release evidence](https://github.com/alexandru-savinov/agterm-omarchy/issues/15#issuecomment-6507327094).
-The tested desktop used Hyprland 0.56.1, GTK 4.22.4, and GLib 2.88.3.
+To retain the selection for command-line and desktop-menu launches, run from the provisioned source checkout:
+
+```sh
+mise exec swift@6.3.2 -- scripts/install-linux.sh --software-rendering
+```
+
+This reinstalls the Release payload and saves the app wrapper's renderer selection; add `--no-build` to use an existing Release build.
+Reinstalling without a renderer flag preserves the stored selection.
+Use `--default-rendering` to return to the inherited renderer environment.
+These options do not change compositor or global graphics settings; child processes can inherit the app's software-rendering environment.
+See [the exact candidate evidence](https://github.com/alexandru-savinov/agterm-omarchy/issues/185#issuecomment-6565317571), with [earlier debug](https://github.com/alexandru-savinov/agterm-omarchy/issues/5#issuecomment-6507246697) and [relocation](https://github.com/alexandru-savinov/agterm-omarchy/issues/15#issuecomment-6507327094) reports retained as history.
 
 ## Build, architecture, or shared-library failures
 
@@ -25,7 +33,7 @@ Do not replace system libraries or change global shell startup files to imitate 
 
 Omarchy commonly places `/tmp` in RAM.
 The setup helpers use disk-backed `/var/tmp` for large build/cache work unless `TMPDIR` explicitly overrides it.
-On a constrained VM, use the documented helpers and bounded build parallelism.
+Use the documented helpers; they expose no build-parallelism option.
 The [native packaging report](https://github.com/alexandru-savinov/agterm-omarchy/issues/15#issuecomment-6507348032) records the verified toolchain, tests, relocation checks, and archive identity.
 
 ## Hyprland shortcuts and smoke tests
@@ -35,10 +43,22 @@ The canonical guide provides separate examples for Lua and legacy configuration;
 The native smoke runner supports the observed Lua dispatch behavior and waits for the terminal surface to become ready before input assertions.
 Run the smoke test from the actual Wayland desktop session so its Wayland and Hyprland environment is available.
 
-Development tests must use isolated application state and a dedicated control socket.
+Development tests need isolated application state and a dedicated control socket, plus a dedicated test desktop or a reviewed operator that isolates the frontend's generated runtime files.
+`AGTERM_STATE_DIR` alone does not isolate the shared Ghostty paths described in [#124](https://github.com/alexandru-savinov/agterm-omarchy/issues/124) and [#126](https://github.com/alexandru-savinov/agterm-omarchy/issues/126).
+The raw native harness retains the desktop's runtime directory and session bus; changing `XDG_RUNTIME_DIR` alone can also break Wayland access.
+The recorded acceptance used a private frontend runtime with an explicit Wayland socket route, without changing application code.
+The harness focuses windows and sends input, so the dedicated test desktop must be available for that purpose.
 Pass the target socket explicitly using `agtermctl SUBCOMMAND --socket PATH` in the position required by that subcommand.
 The CLI does not automatically consume `AGTERM_SOCKET`.
 Do not test against an unrelated running session.
+
+## Live mode and the login shell
+
+Live mode retains upstream's requirement for zsh as the account's login shell, as reported by the password database.
+Installing zsh or setting `SHELL` alone does not satisfy that requirement, and the installer does not change the account's shell.
+On a bash account, ordinary shells and command restore remain available; Live mode reports its prerequisite and falls back to fresh shells.
+The accepted native test used a process-local zsh fixture while preserving the actual bash account.
+Use the guide's Live commands only with the documented shell and test-environment prerequisites.
 
 ## Reporting a reproducible failure
 
@@ -47,4 +67,4 @@ Include architecture, source commit or release version, compositor/GTK versions,
 For rendering problems, include whether the process-local software-rendering override changed the outcome and the isolated smoke result.
 Link the relevant build or test artifact when it is public.
 Remove credentials, private host information, unrelated terminal contents, and private paths before sharing.
-Use [#5](https://github.com/alexandru-savinov/agterm-omarchy/issues/5) for native acceptance coordination and [#15](https://github.com/alexandru-savinov/agterm-omarchy/issues/15) for current release/relocation evidence.
+The [coordination hub](https://github.com/alexandru-savinov/agterm-omarchy/issues/1) identifies current work; [#185](https://github.com/alexandru-savinov/agterm-omarchy/issues/185) records the combined candidate's native acceptance and [#17](https://github.com/alexandru-savinov/agterm-omarchy/issues/17) tracks publication.
